@@ -481,14 +481,14 @@ footer {
 
   </div>
 
-  <!-- ── Switches (SW3 ↔ SW1 positions flipped) ─────── -->
-  <p class="section-label" style="margin-top:10px">Switch Array · GPIO 25 / 26 / 27</p>
+  <!-- ── Switches ───────────────────────────────────── -->
+  <p class="section-label" style="margin-top:10px">Switch Array · GPIO 27 / 26 / 25</p>
   <div class="grid-1">
     <div class="card" id="cardSwitches">
       <div class="card-label">Switch → LED States</div>
       <div class="switch-row">
         <div class="switch-pill">
-          <div class="pill-led" id="sw3Led"></div>
+          <div class="pill-led" id="sw1Led"></div>
           <span class="pill-label">SW3<br>GPIO 25→23</span>
         </div>
         <div class="switch-pill">
@@ -496,7 +496,7 @@ footer {
           <span class="pill-label">SW2<br>GPIO 26→32</span>
         </div>
         <div class="switch-pill">
-          <div class="pill-led" id="sw1Led"></div>
+          <div class="pill-led" id="sw3Led"></div>
           <span class="pill-label">SW1<br>GPIO 27→33</span>
         </div>
       </div>
@@ -688,7 +688,7 @@ function render(d, staleAgeMs = null) {
   $('valVolume').textContent = vol;
   $('volFill').style.width = `${(vol / 30) * 100}%`;
 
-  // Switches (visual order SW3, SW2, SW1 — ids bind data to their pill)
+  // Switches (GPIO 27 / 26 / 25 → 33 / 32 / 23)
   setLed('sw1Led', d.switches?.sw1);
   setLed('sw2Led', d.switches?.sw2);
   setLed('sw3Led', d.switches?.sw3);
