@@ -266,6 +266,7 @@ header {
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.1em;
+  text-align: center;
 }
 
 /* ── Button row ─────────────────────────────────────── */
@@ -474,7 +475,7 @@ footer {
     </div>
   </div>
 
-  <!-- ── LEDs ──────────────────────────────────────── -->
+  <!-- ── Output states ─────────────────────────────── -->
   <p class="section-label">Output States</p>
   <div class="grid-2">
 
@@ -507,10 +508,10 @@ footer {
     </div>
 
     <div class="card" id="cardBlink">
-      <div class="card-pin">GPIO 12 · V2 / V4</div>
+      <div class="card-pin">V2 / V4 · Blink Control</div>
       <div class="card-label">Blink Status</div>
       <div class="card-value off" id="valBlink">IDLE</div>
-      <div class="card-sub">Interval: <span id="valInterval">50</span> ms</div>
+      <div class="card-sub">Interval: <span id="valInterval">10</span> ms</div>
     </div>
 
   </div>
@@ -537,6 +538,20 @@ footer {
     </div>
   </div>
 
+  <!-- ── Push Buttons ───────────────────────────────── -->
+  <p class="section-label" style="margin-top:10px">Push Buttons · GPIO 34 / 39 / 36</p>
+  <div class="grid-1">
+    <div class="card" id="cardButtons">
+      <div class="card-label">Button Inputs</div>
+      <div class="btn-row">
+        <div class="btn-chip" id="btnCh6"><div class="btn-chip-dot"></div><span>CH6</span></div>
+        <div class="btn-chip" id="btnCh3"><div class="btn-chip-dot"></div><span>CH3</span></div>
+        <div class="btn-chip" id="btnCh0"><div class="btn-chip-dot"></div><span>CH0</span></div>
+      </div>
+      <div class="card-sub">Combo trigger (CH6 + CH3/CH0): <span id="valCombo">INACTIVE</span></div>
+    </div>
+  </div>
+
 </div><!-- /shell -->
 
 <footer>
@@ -550,7 +565,7 @@ footer {
 
 <script>
 // ── CONFIG ─────────────────────────────────────────────────
-// Replace with your actual Gist ID (same as GIST_ID in the .ino)
+// Matches GIST_ID in BLynk_Connect_v3_simulink.ino
 const GIST_ID = "b50f62eb36a096daf15546c60cfcdd63";
 const REFRESH_MS = 60000;   // 60 s (keeps unauthenticated GitHub API under 60 req/h)
 const STALE_MS   = 90000;   // no Gist update for 90 s (board pushes every 30 s) = device offline
@@ -567,15 +582,11 @@ const liveLabel    = $('liveLabel');
 $('plate').textContent = PLATE_NUMBER;
 
 // ── Warning sound (Web Audio — no audio file needed) ───────
-// The alert sound is ON by default. Browsers refuse to make any sound until
-// the visitor has interacted with the page once (click / tap / key), so the
-// audio arms itself on the first interaction of any kind. An alert that fires
-// before that is held and played the moment the page is armed.
 let audioCtx = null;
-let soundEnabled = true;       // the button is now a mute toggle
+let soundEnabled = true;
 let lastWarnCount = null;
 let warningActive = false;
-let pendingAlert = false;      // alert wanted while the browser still blocks audio
+let pendingAlert = false;
 
 try {
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -614,7 +625,6 @@ function playWarning() {
   if (!soundEnabled || !audioCtx) return;
   if (audioCtx.state !== 'running') { pendingAlert = true; return; }
   const t0 = audioCtx.currentTime;
-  // 6 alternating high/low tones ≈ 3 s siren
   for (let i = 0; i < 6; i++) {
     const osc  = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -634,9 +644,7 @@ function handleWarning(d) {
   $('warningBanner').classList.toggle('show', warningActive);
   if (!warningActive) pendingAlert = false;
   const count = d.warning_count ?? 0;
-  // Sound on a NEW trigger since the last poll. A count that went DOWN means
-  // the board rebooted, which also counts as new. On the very first load an
-  // already-active warning sounds too.
+  // Sound on a NEW trigger. A count drop (reboot) also counts as new.
   const isNew = lastWarnCount === null ? warningActive : count !== lastWarnCount;
   if (isNew && warningActive) playWarning();
   lastWarnCount = count;
@@ -646,11 +654,9 @@ updateSoundBtn();
 
 // ── State ──────────────────────────────────────────────────
 let lastData = null;
-let refreshTimer = null;
 
 // ── Fetch & render ─────────────────────────────────────────
 async function fetchData() {
-  // Animate progress bar
   refreshBar.style.width = '0%';
   refreshBar.style.opacity = '1';
   await sleep(50);
@@ -672,11 +678,9 @@ async function fetchData() {
     lastData = data;
     errorBanner.classList.remove('show');
 
-    // The Gist keeps the board's LAST pushed state forever, so check how old it is.
     const ageMs = Date.now() - new Date(gist.updated_at).getTime();
     const stale = !(ageMs < STALE_MS);
     if (stale) {
-      // Device offline: show everything idle, no warning, no sound
       render({
         ...data,
         warning: false,
@@ -684,6 +688,7 @@ async function fetchData() {
         is_blinking: false,
         is_playing: false,
         switches: {},
+        buttons: {},
         warning_count: lastWarnCount ?? data.warning_count ?? 0
       }, ageMs);
       setLive(false, 'DEVICE OFFLINE');
@@ -696,7 +701,6 @@ async function fetchData() {
     setLive(false);
     errorBanner.classList.add('show');
   } finally {
-    // Complete bar
     refreshBar.style.transition = 'width 0.2s linear';
     refreshBar.style.width = '100%';
     await sleep(300);
@@ -716,33 +720,42 @@ function render(d, staleAgeMs = null) {
 
   handleWarning(d);
 
-  // Blinking
-  const blink = d.is_blinking;
+  // Blinking — single GPIO 12 LED
+  const blink = !!d.is_blinking;
   setCard('cardBlink', 'valBlink', blink, 'ACTIVE', 'IDLE');
-  $('valInterval').textContent = d.blink_interval_ms ?? 50;
+  $('valInterval').textContent = d.blink_interval_ms ?? 10;
 
-  // Single blink LED (GPIO 12) — the Gist is only a snapshot every 60 s, so the
-  // dot animates at the same rate as the board's real toggle interval
   setCard('cardBlinkLed', 'valBlinkLed', blink, 'BLINKING', '◯ OFF', true, 'play');
   const dot = $('blinkDot');
-  const iv  = Math.max(10, d.blink_interval_ms ?? 50);
+  const iv  = Math.max(10, d.blink_interval_ms ?? 10);
   dot.className = 'blink-dot' + (blink ? ' blinking' : '');
-  dot.style.animationDuration = blink ? `${iv * 2}ms` : '';
+  // Clamp to 100 ms so the dot stays visible even at 10–20 ms real toggle rate
+  dot.style.animationDuration = blink ? `${Math.max(100, iv * 2)}ms` : '';
 
-  // Simulink trigger (Mega pin 12 → GPIO 35)
-  setCard('cardSimulink', 'valSimulink', d.simulink_trigger, '⚡ TRIGGERED', 'CLEAR', true, 'play');
+  // Simulink trigger (GPIO 35)
+  setCard('cardSimulink', 'valSimulink', !!d.simulink_trigger, '⚡ TRIGGERED', 'CLEAR', true, 'play');
 
   // Music
-  const playing = d.is_playing;
+  const playing = !!d.is_playing;
   setCard('cardMusic', 'valMusic', playing, '▶ PLAYING', '■ STOPPED', false, 'play');
   const vol = d.volume ?? 30;
   $('valVolume').textContent = vol;
   $('volFill').style.width = `${(vol / 30) * 100}%`;
 
-  // Switches
+  // Switches (GPIO 27 / 26 / 25 → 33 / 32 / 23)
   setLed('sw1Led', d.switches?.sw1);
   setLed('sw2Led', d.switches?.sw2);
   setLed('sw3Led', d.switches?.sw3);
+
+  // Buttons (GPIO 34 / 39 / 36) + combo
+  const btns = d.buttons || {};
+  setBtnChip('btnCh6', btns.ch6);
+  setBtnChip('btnCh3', btns.ch3);
+  setBtnChip('btnCh0', btns.ch0);
+  const combo = !!(btns.ch6 && (btns.ch3 || btns.ch0));
+  const comboEl = $('valCombo');
+  comboEl.textContent = combo ? 'ACTIVE' : 'INACTIVE';
+  comboEl.style.color = combo ? 'var(--cyan)' : 'var(--muted)';
 }
 
 function setCard(cardId, valId, active, onText, offText, warn = false, customClass = null) {
@@ -755,7 +768,12 @@ function setCard(cardId, valId, active, onText, offText, warn = false, customCla
 
 function setLed(id, on) {
   const el = $(id);
-  el.className = 'pill-led' + (on ? ' on' : '');
+  if (el) el.className = 'pill-led' + (on ? ' on' : '');
+}
+
+function setBtnChip(id, on) {
+  const el = $(id);
+  if (el) el.classList.toggle('active', !!on);
 }
 
 function fmtAge(ms) {
