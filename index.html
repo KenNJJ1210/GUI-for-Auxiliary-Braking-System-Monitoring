@@ -463,7 +463,7 @@ footer {
 
     <div class="card" id="cardMusic">
       <div class="card-pin">DFPlayer Mini · V3</div>
-      <div class="card-label">Music Player</div>
+      <div class="card-label">Warning Audio</div>
       <div class="card-value off" id="valMusic">STOPPED</div>
       <div class="card-sub">Volume: <span id="valVolume">30</span>/30
         <div class="vol-track" style="margin-top:8px">
@@ -481,23 +481,23 @@ footer {
 
   </div>
 
-  <!-- ── Switches ───────────────────────────────────── -->
-  <p class="section-label" style="margin-top:10px">Switch Array · GPIO 27 / 26 / 25</p>
+  <!-- ── Switches (SW3 ↔ SW1 positions flipped) ─────── -->
+  <p class="section-label" style="margin-top:10px">Switch Array · GPIO 25 / 26 / 27</p>
   <div class="grid-1">
     <div class="card" id="cardSwitches">
       <div class="card-label">Switch → LED States</div>
       <div class="switch-row">
         <div class="switch-pill">
-          <div class="pill-led" id="sw1Led"></div>
-          <span class="pill-label">SW1<br>GPIO 27→33</span>
+          <div class="pill-led" id="sw3Led"></div>
+          <span class="pill-label">SW3<br>GPIO 25→23</span>
         </div>
         <div class="switch-pill">
           <div class="pill-led" id="sw2Led"></div>
           <span class="pill-label">SW2<br>GPIO 26→32</span>
         </div>
         <div class="switch-pill">
-          <div class="pill-led" id="sw3Led"></div>
-          <span class="pill-label">SW3<br>GPIO 25→23</span>
+          <div class="pill-led" id="sw1Led"></div>
+          <span class="pill-label">SW1<br>GPIO 27→33</span>
         </div>
       </div>
     </div>
@@ -688,7 +688,7 @@ function render(d, staleAgeMs = null) {
   $('valVolume').textContent = vol;
   $('volFill').style.width = `${(vol / 30) * 100}%`;
 
-  // Switches (GPIO 27 / 26 / 25 → 33 / 32 / 23)
+  // Switches (visual order SW3, SW2, SW1 — ids bind data to their pill)
   setLed('sw1Led', d.switches?.sw1);
   setLed('sw2Led', d.switches?.sw2);
   setLed('sw3Led', d.switches?.sw3);
