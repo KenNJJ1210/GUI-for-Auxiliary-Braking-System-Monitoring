@@ -209,6 +209,25 @@ header {
 .card-value.off  { color: var(--muted); }
 .card-value.play { color: var(--amber); }
 
+/* ── Blink LED dot (animation period follows blink_interval_ms) ── */
+.blink-dot {
+  display: inline-block;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--border);
+  margin-right: 10px;
+  vertical-align: middle;
+}
+.blink-dot.blinking {
+  background: var(--amber);
+  box-shadow: 0 0 10px rgba(255,184,48,0.6);
+  animation: ledblink 1s steps(1, end) infinite;   /* duration set from JS */
+}
+@keyframes ledblink {
+  0%   { opacity: 1; }
+  50%  { opacity: 0.12; }
+}
+
 /* ── Sub-values ──────────────────────────────────────── */
 .card-sub {
   font-family: var(--mono);
@@ -465,16 +484,16 @@ footer {
       <div class="card-value off" id="valStaticLed">OFF</div>
     </div>
 
-    <div class="card" id="cardBlink1">
-      <div class="card-pin">GPIO 12 · Blink A</div>
-      <div class="card-label">Blink LED 1</div>
-      <div class="card-value off" id="valBlink1">–</div>
+    <div class="card" id="cardBlinkLed">
+      <div class="card-pin">GPIO 12 · Blink LED</div>
+      <div class="card-label">Blink LED</div>
+      <div class="card-value off"><span class="blink-dot" id="blinkDot"></span><span id="valBlinkLed">◯ OFF</span></div>
     </div>
 
-    <div class="card" id="cardBlink2">
-      <div class="card-pin">GPIO 14 · Blink B</div>
-      <div class="card-label">Blink LED 2</div>
-      <div class="card-value off" id="valBlink2">–</div>
+    <div class="card" id="cardSimulink">
+      <div class="card-pin">GPIO 35 · Mega Pin 12</div>
+      <div class="card-label">Simulink Trigger</div>
+      <div class="card-value off" id="valSimulink">CLEAR</div>
     </div>
 
   </div>
@@ -484,7 +503,7 @@ footer {
 
     <div class="card" id="cardMusic">
       <div class="card-pin">DFPlayer Mini · V3</div>
-      <div class="card-label">Warning Audio</div>
+      <div class="card-label">Music Player</div>
       <div class="card-value off" id="valMusic">STOPPED</div>
       <div class="card-sub">Volume: <span id="valVolume">30</span>/30
         <div class="vol-track" style="margin-top:8px">
@@ -494,7 +513,7 @@ footer {
     </div>
 
     <div class="card" id="cardBlink">
-      <div class="card-pin">GPIO 12,14 · V2 / V4</div>
+      <div class="card-pin">GPIO 12 · V2 / V4</div>
       <div class="card-label">Blink Status</div>
       <div class="card-value off" id="valBlink">IDLE</div>
       <div class="card-sub">Interval: <span id="valInterval">50</span> ms</div>
@@ -563,9 +582,9 @@ footer {
 <script>
 // ── CONFIG ─────────────────────────────────────────────────
 // Replace with your actual Gist ID (same as GIST_ID in the .ino)
-const GIST_ID = "b50f62eb36a096daf15546c60cfcdd63";
+const GIST_ID = "YOUR_GIST_ID_HERE";
 const REFRESH_MS = 60000;   // 60 s (keeps unauthenticated GitHub API under 60 req/h)
-const PLATE_NUMBER = "BNR 4830";   // ← fixed license plate shown on the dashboard
+const PLATE_NUMBER = "WXY 1234";   // ← fixed license plate shown on the dashboard
 
 // ── DOM refs ───────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -679,9 +698,16 @@ function render(d) {
   setCard('cardBlink', 'valBlink', blink, 'ACTIVE', 'IDLE');
   $('valInterval').textContent = d.blink_interval_ms ?? 50;
 
-  // Blink LED indicators (derived from blink state — board alternates them)
-  setCard('cardBlink1', 'valBlink1', blink, '◉ ON', '◯ OFF', true);
-  setCard('cardBlink2', 'valBlink2', blink, '◉ ON', '◯ OFF', true);
+  // Single blink LED (GPIO 12) — the Gist is only a snapshot every 60 s, so the
+  // dot animates at the same rate as the board's real toggle interval
+  setCard('cardBlinkLed', 'valBlinkLed', blink, 'BLINKING', '◯ OFF', true, 'play');
+  const dot = $('blinkDot');
+  const iv  = Math.max(10, d.blink_interval_ms ?? 50);
+  dot.className = 'blink-dot' + (blink ? ' blinking' : '');
+  dot.style.animationDuration = blink ? `${iv * 2}ms` : '';
+
+  // Simulink trigger (Mega pin 12 → GPIO 35)
+  setCard('cardSimulink', 'valSimulink', d.simulink_trigger, '⚡ TRIGGERED', 'CLEAR', true, 'play');
 
   // Music
   const playing = d.is_playing;
