@@ -269,41 +269,6 @@ header {
   text-align: center;
 }
 
-/* ── Button row ─────────────────────────────────────── */
-.btn-row {
-  display: flex;
-  gap: 10px;
-  margin-top: 10px;
-}
-.btn-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 5px 10px;
-  flex: 1;
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--muted);
-  transition: border-color 0.3s, color 0.3s;
-}
-.btn-chip.active {
-  border-color: var(--cyan-dim);
-  color: var(--cyan);
-}
-.btn-chip-dot {
-  width: 6px; height: 6px;
-  border-radius: 50%;
-  background: var(--border);
-  transition: background 0.3s, box-shadow 0.3s;
-}
-.btn-chip.active .btn-chip-dot {
-  background: var(--cyan);
-  box-shadow: var(--glow-c);
-}
-
 /* ── Volume bar ─────────────────────────────────────── */
 .vol-track {
   height: 6px;
@@ -538,20 +503,6 @@ footer {
     </div>
   </div>
 
-  <!-- ── Push Buttons ───────────────────────────────── -->
-  <p class="section-label" style="margin-top:10px">Push Buttons · GPIO 34 / 39 / 36</p>
-  <div class="grid-1">
-    <div class="card" id="cardButtons">
-      <div class="card-label">Button Inputs</div>
-      <div class="btn-row">
-        <div class="btn-chip" id="btnCh6"><div class="btn-chip-dot"></div><span>CH6</span></div>
-        <div class="btn-chip" id="btnCh3"><div class="btn-chip-dot"></div><span>CH3</span></div>
-        <div class="btn-chip" id="btnCh0"><div class="btn-chip-dot"></div><span>CH0</span></div>
-      </div>
-      <div class="card-sub">Combo trigger (CH6 + CH3/CH0): <span id="valCombo">INACTIVE</span></div>
-    </div>
-  </div>
-
 </div><!-- /shell -->
 
 <footer>
@@ -652,9 +603,6 @@ function handleWarning(d) {
 
 updateSoundBtn();
 
-// ── State ──────────────────────────────────────────────────
-let lastData = null;
-
 // ── Fetch & render ─────────────────────────────────────────
 async function fetchData() {
   refreshBar.style.width = '0%';
@@ -675,7 +623,6 @@ async function fetchData() {
     if (!raw) throw new Error('esp32_data.json not found in Gist');
 
     const data = JSON.parse(raw);
-    lastData = data;
     errorBanner.classList.remove('show');
 
     const ageMs = Date.now() - new Date(gist.updated_at).getTime();
@@ -688,7 +635,6 @@ async function fetchData() {
         is_blinking: false,
         is_playing: false,
         switches: {},
-        buttons: {},
         warning_count: lastWarnCount ?? data.warning_count ?? 0
       }, ageMs);
       setLive(false, 'DEVICE OFFLINE');
@@ -746,16 +692,6 @@ function render(d, staleAgeMs = null) {
   setLed('sw1Led', d.switches?.sw1);
   setLed('sw2Led', d.switches?.sw2);
   setLed('sw3Led', d.switches?.sw3);
-
-  // Buttons (GPIO 34 / 39 / 36) + combo
-  const btns = d.buttons || {};
-  setBtnChip('btnCh6', btns.ch6);
-  setBtnChip('btnCh3', btns.ch3);
-  setBtnChip('btnCh0', btns.ch0);
-  const combo = !!(btns.ch6 && (btns.ch3 || btns.ch0));
-  const comboEl = $('valCombo');
-  comboEl.textContent = combo ? 'ACTIVE' : 'INACTIVE';
-  comboEl.style.color = combo ? 'var(--cyan)' : 'var(--muted)';
 }
 
 function setCard(cardId, valId, active, onText, offText, warn = false, customClass = null) {
@@ -769,11 +705,6 @@ function setCard(cardId, valId, active, onText, offText, warn = false, customCla
 function setLed(id, on) {
   const el = $(id);
   if (el) el.className = 'pill-led' + (on ? ' on' : '');
-}
-
-function setBtnChip(id, on) {
-  const el = $(id);
-  if (el) el.classList.toggle('active', !!on);
 }
 
 function fmtAge(ms) {
