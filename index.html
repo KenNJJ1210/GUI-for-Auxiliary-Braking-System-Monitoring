@@ -453,7 +453,7 @@ footer {
       </div>
       <span id="syncTime">Last sync: —</span>
       <span id="uptimeDisplay">Uptime: —</span>
-      <button class="sound-btn" id="soundBtn" type="button">🔇 ENABLE ALERT SOUND</button>
+      <button class="sound-btn" id="soundBtn" type="button">🔈 CLICK ANYWHERE TO ARM SOUND</button>
     </div>
   </header>
 
@@ -553,6 +553,7 @@ footer {
 // Replace with your actual Gist ID (same as GIST_ID in the .ino)
 const GIST_ID = "b50f62eb36a096daf15546c60cfcdd63";
 const REFRESH_MS = 60000;   // 60 s (keeps unauthenticated GitHub API under 60 req/h)
+const STALE_MS   = 90000;   // no Gist update for 90 s (board pushes every 30 s) = device offline
 const PLATE_NUMBER = "PJP 4201";   // ← fixed license plate shown on the dashboard
 
 // ── DOM refs ───────────────────────────────────────────────
@@ -566,22 +567,52 @@ const liveLabel    = $('liveLabel');
 $('plate').textContent = PLATE_NUMBER;
 
 // ── Warning sound (Web Audio — no audio file needed) ───────
+// The alert sound is ON by default. Browsers refuse to make any sound until
+// the visitor has interacted with the page once (click / tap / key), so the
+// audio arms itself on the first interaction of any kind. An alert that fires
+// before that is held and played the moment the page is armed.
 let audioCtx = null;
-let soundEnabled = false;
+let soundEnabled = true;       // the button is now a mute toggle
 let lastWarnCount = null;
+let warningActive = false;
+let pendingAlert = false;      // alert wanted while the browser still blocks audio
+
+try {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.addEventListener('statechange', () => updateSoundBtn());
+} catch (e) { console.warn('Web Audio unavailable', e); }
+
+function updateSoundBtn() {
+  const btn   = $('soundBtn');
+  const armed = audioCtx && audioCtx.state === 'running';
+  btn.classList.toggle('on', soundEnabled && armed);
+  if (!soundEnabled) btn.textContent = '🔇 ALERT SOUND MUTED';
+  else if (armed)    btn.textContent = '🔊 ALERT SOUND ON';
+  else               btn.textContent = '🔈 CLICK ANYWHERE TO ARM SOUND';
+}
+
+function armAudio() {
+  if (!audioCtx || audioCtx.state === 'running') return;
+  audioCtx.resume().then(() => {
+    updateSoundBtn();
+    if (pendingAlert && warningActive) { pendingAlert = false; playWarning(); }
+  }).catch(() => {});
+}
+['click', 'pointerup', 'touchend', 'keydown'].forEach(ev =>
+  window.addEventListener(ev, armAudio, { passive: true }));
 
 $('soundBtn').addEventListener('click', () => {
-  // Browsers only allow audio after a user click
-  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-  audioCtx.resume();
   soundEnabled = !soundEnabled;
-  $('soundBtn').textContent = soundEnabled ? '🔊 ALERT SOUND ON' : '🔇 ENABLE ALERT SOUND';
-  $('soundBtn').classList.toggle('on', soundEnabled);
-  if (soundEnabled) playWarning();   // test beep
+  if (!soundEnabled) pendingAlert = false;
+  updateSoundBtn();
+  if (soundEnabled && audioCtx) {
+    audioCtx.resume().then(() => { updateSoundBtn(); playWarning(); });   // test beep
+  }
 });
 
 function playWarning() {
   if (!soundEnabled || !audioCtx) return;
+  if (audioCtx.state !== 'running') { pendingAlert = true; return; }
   const t0 = audioCtx.currentTime;
   // 6 alternating high/low tones ≈ 3 s siren
   for (let i = 0; i < 6; i++) {
@@ -599,13 +630,19 @@ function playWarning() {
 }
 
 function handleWarning(d) {
-  const active = !!d.warning;
-  $('warningBanner').classList.toggle('show', active);
+  warningActive = !!d.warning;
+  $('warningBanner').classList.toggle('show', warningActive);
+  if (!warningActive) pendingAlert = false;
   const count = d.warning_count ?? 0;
-  // sound only when the ESP32 reports a NEW trigger since last poll
-  if (lastWarnCount !== null && count > lastWarnCount) playWarning();
+  // Sound on a NEW trigger since the last poll. A count that went DOWN means
+  // the board rebooted, which also counts as new. On the very first load an
+  // already-active warning sounds too.
+  const isNew = lastWarnCount === null ? warningActive : count !== lastWarnCount;
+  if (isNew && warningActive) playWarning();
   lastWarnCount = count;
 }
+
+updateSoundBtn();
 
 // ── State ──────────────────────────────────────────────────
 let lastData = null;
@@ -623,7 +660,7 @@ async function fetchData() {
   try {
     const res = await fetch(
       `https://api.github.com/gists/${GIST_ID}`,
-      { headers: { Accept: 'application/vnd.github.v3+json' } }
+      { cache: 'no-store', headers: { Accept: 'application/vnd.github.v3+json' } }
     );
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
@@ -634,8 +671,26 @@ async function fetchData() {
     const data = JSON.parse(raw);
     lastData = data;
     errorBanner.classList.remove('show');
-    render(data);
-    setLive(true);
+
+    // The Gist keeps the board's LAST pushed state forever, so check how old it is.
+    const ageMs = Date.now() - new Date(gist.updated_at).getTime();
+    const stale = !(ageMs < STALE_MS);
+    if (stale) {
+      // Device offline: show everything idle, no warning, no sound
+      render({
+        ...data,
+        warning: false,
+        simulink_trigger: false,
+        is_blinking: false,
+        is_playing: false,
+        switches: {},
+        warning_count: lastWarnCount ?? data.warning_count ?? 0
+      }, ageMs);
+      setLive(false, 'DEVICE OFFLINE');
+    } else {
+      render(data);
+      setLive(true);
+    }
   } catch (err) {
     console.error(err);
     setLive(false);
@@ -651,10 +706,12 @@ async function fetchData() {
   }
 }
 
-function render(d) {
+function render(d, staleAgeMs = null) {
   const now = new Date().toLocaleTimeString();
   $('syncTime').textContent = `Last sync: ${now}`;
-  $('uptimeDisplay').textContent = `Uptime: ${d.timestamp ?? '—'}`;
+  $('uptimeDisplay').textContent = staleAgeMs === null
+    ? `Uptime: ${d.timestamp ?? '—'}`
+    : `Device last seen: ${fmtAge(staleAgeMs)} ago`;
   $('footerGistId').textContent = `Gist: ${GIST_ID.slice(0, 10)}…`;
 
   handleWarning(d);
@@ -701,9 +758,17 @@ function setLed(id, on) {
   el.className = 'pill-led' + (on ? ' on' : '');
 }
 
-function setLive(online) {
+function fmtAge(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1)  return `${Math.floor(ms / 1000)} s`;
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h} h` : `${Math.floor(h / 24)} d`;
+}
+
+function setLive(online, offlineLabel = 'OFFLINE') {
   liveDot.className  = 'live-dot' + (online ? '' : ' offline');
-  liveLabel.textContent = online ? 'LIVE' : 'OFFLINE';
+  liveLabel.textContent = online ? 'LIVE' : offlineLabel;
   liveLabel.style.color = online ? 'var(--cyan)' : 'var(--red)';
 }
 
