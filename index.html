@@ -481,24 +481,31 @@ footer {
 
   </div>
 
-  <!-- ── Switches ───────────────────────────────────── -->
-  <p class="section-label" style="margin-top:10px">Switch Array · GPIO 27 / 26 / 25</p>
+  <!-- ── Switches · SW3 ↔ SW1 fully flipped (dot + label) ── -->
+  <p class="section-label" style="margin-top:10px">Switch Array · GPIO 25 / 26 / 27</p>
   <div class="grid-1">
     <div class="card" id="cardSwitches">
       <div class="card-label">Switch → LED States</div>
       <div class="switch-row">
+
+        <!-- Leftmost: SW3 (both indicator dot and label) -->
         <div class="switch-pill">
-          <div class="pill-led" id="sw1Led"></div>
+          <div class="pill-led" id="sw3Led"></div>
           <span class="pill-label">SW3<br>GPIO 25→23</span>
         </div>
+
+        <!-- Middle: SW2 unchanged -->
         <div class="switch-pill">
           <div class="pill-led" id="sw2Led"></div>
           <span class="pill-label">SW2<br>GPIO 26→32</span>
         </div>
+
+        <!-- Rightmost: SW1 (both indicator dot and label) -->
         <div class="switch-pill">
-          <div class="pill-led" id="sw3Led"></div>
+          <div class="pill-led" id="sw1Led"></div>
           <span class="pill-label">SW1<br>GPIO 27→33</span>
         </div>
+
       </div>
     </div>
   </div>
@@ -688,10 +695,12 @@ function render(d, staleAgeMs = null) {
   $('valVolume').textContent = vol;
   $('volFill').style.width = `${(vol / 30) * 100}%`;
 
-  // Switches (GPIO 27 / 26 / 25 → 33 / 32 / 23)
-  setLed('sw1Led', d.switches?.sw1);
-  setLed('sw2Led', d.switches?.sw2);
-  setLed('sw3Led', d.switches?.sw3);
+  // Switches — DOM is laid out left→right as SW3, SW2, SW1.
+  // Order here mirrors the visual order so the indicator dot sits directly
+  // under the matching label.
+  setLed('sw3Led', d.switches?.sw3);   // leftmost dot  → SW3 (GPIO 25→23)
+  setLed('sw2Led', d.switches?.sw2);   // middle dot    → SW2 (GPIO 26→32)
+  setLed('sw1Led', d.switches?.sw1);   // rightmost dot → SW1 (GPIO 27→33)
 }
 
 function setCard(cardId, valId, active, onText, offText, warn = false, customClass = null) {
