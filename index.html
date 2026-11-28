@@ -476,13 +476,7 @@ footer {
 
   <!-- ── LEDs ──────────────────────────────────────── -->
   <p class="section-label">Output States</p>
-  <div class="grid-3">
-
-    <div class="card" id="cardStaticLed">
-      <div class="card-pin">GPIO 13 · V1</div>
-      <div class="card-label">Static LED</div>
-      <div class="card-value off" id="valStaticLed">OFF</div>
-    </div>
+  <div class="grid-2">
 
     <div class="card" id="cardBlinkLed">
       <div class="card-pin">GPIO 12 · Blink LED</div>
@@ -503,7 +497,7 @@ footer {
 
     <div class="card" id="cardMusic">
       <div class="card-pin">DFPlayer Mini · V3</div>
-      <div class="card-label">Music Player</div>
+      <div class="card-label">Warning Audio</div>
       <div class="card-value off" id="valMusic">STOPPED</div>
       <div class="card-sub">Volume: <span id="valVolume">30</span>/30
         <div class="vol-track" style="margin-top:8px">
@@ -543,31 +537,6 @@ footer {
     </div>
   </div>
 
-  <!-- ── Buttons ────────────────────────────────────── -->
-  <p class="section-label">Button Inputs · ADC1</p>
-  <div class="grid-1">
-    <div class="card" id="cardButtons">
-      <div class="card-label">Button States</div>
-      <div class="btn-row">
-        <div class="btn-chip" id="btnCh6">
-          <div class="btn-chip-dot"></div>
-          <span>CH6 PIN 34</span>
-        </div>
-        <div class="btn-chip" id="btnCh3">
-          <div class="btn-chip-dot"></div>
-          <span>CH3 PIN 39</span>
-        </div>
-        <div class="btn-chip" id="btnCh0">
-          <div class="btn-chip-dot"></div>
-          <span>CH0 PIN 36</span>
-        </div>
-      </div>
-      <div class="card-sub" style="margin-top:12px">
-        Trigger combo: <span id="comboStatus">CH6+CH3 or CH6+CH0</span>
-      </div>
-    </div>
-  </div>
-
 </div><!-- /shell -->
 
 <footer>
@@ -582,9 +551,9 @@ footer {
 <script>
 // ── CONFIG ─────────────────────────────────────────────────
 // Replace with your actual Gist ID (same as GIST_ID in the .ino)
-const GIST_ID = "b50f62eb36a096daf15546c60cfcdd63";
+const GIST_ID = "YOUR_GIST_ID_HERE";
 const REFRESH_MS = 60000;   // 60 s (keeps unauthenticated GitHub API under 60 req/h)
-const PLATE_NUMBER = "BNR 4830";   // ← fixed license plate shown on the dashboard
+const PLATE_NUMBER = "WXY 1234";   // ← fixed license plate shown on the dashboard
 
 // ── DOM refs ───────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -690,9 +659,6 @@ function render(d) {
 
   handleWarning(d);
 
-  // Static LED
-  setCard('cardStaticLed', 'valStaticLed', d.static_led, 'ON', 'OFF');
-
   // Blinking
   const blink = d.is_blinking;
   setCard('cardBlink', 'valBlink', blink, 'ACTIVE', 'IDLE');
@@ -720,17 +686,6 @@ function render(d) {
   setLed('sw1Led', d.switches?.sw1);
   setLed('sw2Led', d.switches?.sw2);
   setLed('sw3Led', d.switches?.sw3);
-
-  // Buttons
-  setChip('btnCh6', d.buttons?.ch6);
-  setChip('btnCh3', d.buttons?.ch3);
-  setChip('btnCh0', d.buttons?.ch0);
-
-  const combo = (d.buttons?.ch6 && (d.buttons?.ch3 || d.buttons?.ch0));
-  $('comboStatus').textContent = combo
-    ? '⚡ ACTIVE — Trigger fired!'
-    : 'CH6+CH3 or CH6+CH0';
-  $('comboStatus').style.color = combo ? 'var(--cyan)' : '';
 }
 
 function setCard(cardId, valId, active, onText, offText, warn = false, customClass = null) {
@@ -744,11 +699,6 @@ function setCard(cardId, valId, active, onText, offText, warn = false, customCla
 function setLed(id, on) {
   const el = $(id);
   el.className = 'pill-led' + (on ? ' on' : '');
-}
-
-function setChip(id, active) {
-  const el = $(id);
-  el.className = 'btn-chip' + (active ? ' active' : '');
 }
 
 function setLive(online) {
